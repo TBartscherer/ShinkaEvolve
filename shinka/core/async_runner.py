@@ -672,21 +672,31 @@ class ShinkaEvolveRunner:
             # Ensure database is ready for sampling before starting proposal
             await self._verify_database_ready()
 
-            # Start concurrent tasks
-            tasks = [
-                asyncio.create_task(self._job_monitor_task(), name="job_monitor"),
-                asyncio.create_task(
-                    self._proposal_coordinator_task(), name="proposal_coordinator"
-                ),
-            ]
+            # The initial program may fully satisfy the requested work already
+            # (for example when num_generations=1, where generation 0 is completed
+            # during setup). In that case, do not start background tasks that will
+            # only idle waiting for more work and can leave the run hanging.
+            if self.completed_generations >= self.evo_config.num_generations:
+                self.should_stop.set()
+                self.slot_available.set()
+                self.finalization_complete.set()
 
-            # Add meta summarizer task if enabled
-            if self.meta_summarizer:
-                tasks.append(
+            else:
+                # Start concurrent tasks
+                tasks = [
+                    asyncio.create_task(self._job_monitor_task(), name="job_monitor"),
                     asyncio.create_task(
-                        self._meta_summarizer_task(), name="meta_summarizer"
+                        self._proposal_coordinator_task(), name="proposal_coordinator"
+                    ),
+                ]
+
+                # Add meta summarizer task if enabled
+                if self.meta_summarizer:
+                    tasks.append(
+                        asyncio.create_task(
+                            self._meta_summarizer_task(), name="meta_summarizer"
+                        )
                     )
-                )
 
             # Wait for the finalization signal instead of gathering all tasks
             await self.finalization_complete.wait()
@@ -1557,6 +1567,20 @@ class ShinkaEvolveRunner:
 
         while not self.should_stop.is_set():
             if not self.running_jobs:
+                # Handle completion even when no evaluation jobs are running.
+                # This is important for short runs such as num_generations=1,
+                # where generation 0 may complete entirely during setup and the
+                # monitor loop would otherwise sleep forever without ever
+                # signaling finalization.
+                if (
+                    self.completed_generations >= self.evo_config.num_generations
+                    and len(self.active_proposal_tasks) == 0
+                ):
+                    self.should_stop.set()
+                    self.slot_available.set()
+                    self.finalization_complete.set()
+                    break
+
                 # Debug: Log when waiting with no jobs
                 logger.debug(
                     f"🔍 Job monitor waiting: completed_gens={self.completed_generations}, target={self.evo_config.num_generations}, no running jobs"
