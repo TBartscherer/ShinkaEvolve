@@ -79,7 +79,7 @@ def get_async_client_embed(model_name: str) -> Tuple[Any, str]:
         # Gemini doesn't have async client yet, will use thread pool in embedding.py
         client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
     elif provider == "openrouter":
-        client = openai.OpenAI(
+        client = openai.AsyncOpenAI(
             api_key=os.environ["OPENROUTER_API_KEY"],
             base_url="https://openrouter.ai/api/v1",
             timeout=TIMEOUT,

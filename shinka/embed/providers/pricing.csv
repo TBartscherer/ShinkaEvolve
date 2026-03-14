@@ -6,3 +6,5 @@ azure-text-embedding-3-large,azure,0.13
 gemini-embedding-exp-03-07,google,0.0
 gemini-embedding-001,google,0.15
 gemini-embedding-2-preview,google,0.20
+qwen/qwen3-embedding-8b,openrouter,0.01
+openai/text-embedding-3-small,openrouter,0.02
