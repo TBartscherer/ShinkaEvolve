@@ -2,6 +2,7 @@ import logging
 import time
 import asyncio
 import shlex
+import sys
 from dataclasses import dataclass, asdict, field
 from typing import Optional, Dict, Any, Tuple, Union, List
 from concurrent.futures import ThreadPoolExecutor
@@ -120,6 +121,19 @@ class JobScheduler:
             )
 
     def _build_command(self, exec_fname_t: str, results_dir_t: str) -> List[str]:
+        python_executable = "python"
+        if self.job_type == "local" and isinstance(self.config, LocalJobConfig):
+            # On Windows, launching local eval jobs via bare `python` can resolve to a
+            # different interpreter than the one running Shinka itself. That breaks
+            # imports for packages installed only in the active venv (e.g. numpy).
+            # For plain local jobs, pin the evaluator subprocess to the current
+            # interpreter. If the user explicitly requested a separate conda env or
+            # activate script, keep `python` so the external activation can choose it.
+            if not _has_value(self.config.conda_env) and not _has_value(
+                self.config.activate_script
+            ):
+                python_executable = sys.executable
+
         if self.job_type == "slurm_docker":
             assert isinstance(self.config, SlurmDockerJobConfig)
             python_cmd = [
@@ -132,7 +146,7 @@ class JobScheduler:
             ]
         else:
             python_cmd = [
-                "python",
+                python_executable,
                 f"{self.config.eval_program_path}",
                 "--program_path",
                 f"{exec_fname_t}",

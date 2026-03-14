@@ -217,11 +217,46 @@ class ShinkaEvolveRunner:
 
         # Handle evaluate_str: write to file and update config path
         if evaluate_str is not None:
+            original_eval_path = Path(self.job_config.eval_program_path)
+            original_task_dir = (
+                original_eval_path.parent if original_eval_path.exists() else None
+            )
             evaluate_path = Path(self.results_dir) / "evaluate.py"
             evaluate_path.write_text(evaluate_str, encoding="utf-8")
             self.job_config.eval_program_path = str(evaluate_path)
             if self.verbose:
                 logger.info(f"Saved evaluate_str to {evaluate_path}")
+
+            # Copy task-local helper modules/packages alongside evaluate.py.
+            # Some evaluators import sibling modules (e.g. `env.py` in
+            # `examples/game_2048`). Without copying them into the run results
+            # directory, the isolated evaluator subprocess fails with
+            # ModuleNotFoundError even though the original task directory is valid.
+            if original_task_dir is not None:
+                for sibling in original_task_dir.iterdir():
+                    if sibling == original_eval_path:
+                        continue
+
+                    target = Path(self.results_dir) / sibling.name
+
+                    if sibling.is_file() and sibling.suffix == ".py":
+                        shutil.copy2(sibling, target)
+                        if self.verbose:
+                            logger.info(
+                                "Copied evaluator helper module %s -> %s",
+                                sibling,
+                                target,
+                            )
+                    elif sibling.is_dir() and (sibling / "__init__.py").exists():
+                        if target.exists():
+                            shutil.rmtree(target)
+                        shutil.copytree(sibling, target)
+                        if self.verbose:
+                            logger.info(
+                                "Copied evaluator helper package %s -> %s",
+                                sibling,
+                                target,
+                            )
 
         # Validate and adjust concurrency settings based on available CPU cores
         cpu_count = os.cpu_count() or 4  # Default to 4 if can't detect
