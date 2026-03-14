@@ -249,13 +249,13 @@ async def write_file_async(file_path: str, content: str) -> bool:
 
         if aiofiles:
             # Use aiofiles if available
-            async with aiofiles.open(file_path, "w") as f:
+            async with aiofiles.open(file_path, "w", encoding="utf-8") as f:
                 await f.write(content)
         else:
             # Fall back to sync I/O in thread pool
             loop = asyncio.get_event_loop()
             await loop.run_in_executor(
-                None, lambda: Path(file_path).write_text(content)
+                None, lambda: Path(file_path).write_text(content, encoding="utf-8")
             )
 
         return True
